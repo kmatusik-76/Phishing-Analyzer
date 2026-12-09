@@ -7,6 +7,9 @@ from analyzer.loader import load_eml
 from analyzer.scoring import analyze, get_risk_level
 
 SAMPLE = Path(__file__).resolve().parent.parent / "samples" / "sample_01.eml"
+SAMPLES_DIR = Path(__file__).resolve().parent.parent / "samples"
+CLEAN_SAMPLE = SAMPLES_DIR / "sample_02_clean.eml"
+ATTACHMENT_SAMPLE = SAMPLES_DIR / "sample_03_attachment.eml"
 
 
 def parse(raw):
@@ -53,6 +56,20 @@ class TestAnalyze(unittest.TestCase):
         self.assertEqual(result["score"], 0)
         self.assertEqual(result["level"], "low")
         self.assertEqual(result["findings"], [])
+
+    def test_clean_sample_is_low_risk(self):
+        result = analyze(load_eml(CLEAN_SAMPLE))
+        self.assertEqual(result["level"], "low")
+        self.assertEqual(result["findings"], [])
+
+    def test_attachment_sample_is_high_risk(self):
+        result = analyze(load_eml(ATTACHMENT_SAMPLE))
+        self.assertEqual(result["score"], 125)
+        self.assertEqual(result["level"], "high")
+        self.assertEqual(
+            [finding["rule"] for finding in result["findings"]],
+            ["ip_link", "link_text_mismatch", "executable_attachment", "double_extension"],
+        )
 
 
 if __name__ == "__main__":
