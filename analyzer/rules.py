@@ -14,6 +14,19 @@ AUTH_SCORES = {
     'dkim': {'fail':15}
 }
 
+URL_SHORTENERS = (
+    "bit.ly",
+    "tinyurl.com",
+    "t.co",
+    "goo.gl",
+    "ow.ly",
+    "is.gd",
+    "buff.ly",
+    "cutt.ly",
+    "rebrand.ly",
+    "shorturl.at",
+)
+
 
 def _related_domains(a, b):
     """
@@ -137,4 +150,33 @@ def rule_ip_link(links):
         "rule": "ip_link",
         "score": 25,
         "detail": "Links pointing to an IP address: " + ", ".join(ip_links),
+    }
+
+def _is_shortener(host):
+    """True if host is a known URL shortener or its subdomain (www.bit.ly)."""
+    return any(host==s or host.endswith("."+s) for s in URL_SHORTENERS)
+
+def rule_shortened_link(links):
+    """Report links that go through a URL shortener.
+
+    A shortener hides the real destination of a link, so the user cannot see where it leads before clicking.
+
+    Args:
+        links: list of URLs returned by get_links().
+    
+    Returns:
+        dict: a finding if at least one link uses a shortener.
+        None otherwise.
+    """
+    short_links = []
+    for url in links:
+        host = get_link_host(url)
+        if host and _is_shortener(host):
+            short_links.append(url)
+    if not short_links:
+        return None
+    return {
+        "rule": "shortened_link",
+        "score": 15,
+        "detail": "Links hidden begind a URL shortener: " + ", ".join(short_links)
     }

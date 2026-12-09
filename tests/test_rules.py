@@ -6,6 +6,7 @@ from analyzer.rules import (
     rule_ip_link,
     rule_reply_to_mismatch,
     rule_return_path_mismatch,
+    rule_shortened_link,
 )
 
 
@@ -116,6 +117,25 @@ class TestRuleIpLink(unittest.TestCase):
         ])
         self.assertIn("192.168.4.20", finding["detail"])
         self.assertNotIn("bank.invalid", finding["detail"])
+
+class TestRuleShortenedLink(unittest.TestCase):
+    def test_shortener_is_reported(self):
+        finding = rule_shortened_link(["https://bit.ly/3xYz"])
+        self.assertEqual(finding["rule"], "shortened_link")
+        self.assertEqual(finding["score"], 15)
+        self.assertIn("bit.ly/3xYz", finding["detail"])
+
+    def test_shortener_subdomain_is_reported(self):
+        self.assertIsNotNone(rule_shortened_link(["https://www.bit.ly/3xYz"]))
+
+    def test_lookalike_domain_is_not_reported(self):
+        self.assertIsNone(rule_shortened_link(["https://notbit.ly/page"]))
+
+    def test_normal_link_is_not_reported(self):
+        self.assertIsNone(rule_shortened_link(["https://bank.invalid/login"]))
+
+    def test_no_links_is_not_reported(self):
+        self.assertIsNone(rule_shortened_link([]))
 
 
 if __name__ == "__main__":
