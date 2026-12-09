@@ -7,11 +7,15 @@ from analyzer.rules import (
     rule_reply_to_mismatch,
     rule_return_path_mismatch,
     rule_shortened_link,
+    rule_link_text_mismatch
 )
 
 
 def addr(address):
     return {"address": address, "domain": address.rpartition("@")[2]}
+
+def anchor(text, url):
+    return {"text": text, "url": url}
 
 
 class TestRuleReplyToMismatch(unittest.TestCase):
@@ -136,6 +140,40 @@ class TestRuleShortenedLink(unittest.TestCase):
 
     def test_no_links_is_not_reported(self):
         self.assertIsNone(rule_shortened_link([]))
+
+class TestRuleLinkTextMismatch(unittest.TestCase):
+    def test_different_domain_is_reported(self):
+        finding = rule_link_text_mismatch(
+            [anchor("https://bank.invalid/login", "https://evil.invalid/steal")]
+        )
+        self.assertEqual(finding["rule"], "link_text_mismatch")
+        self.assertEqual(finding["score"], 30)
+        self.assertIn("bank.invalid -> evil.invalid", finding["detail"])
+
+    def test_text_without_scheme_is_reported(self):
+        self.assertIsNotNone(
+            rule_link_text_mismatch([anchor("bank.invalid", "https://evil.invalid")])
+        )
+
+    def test_same_domain_is_not_reported(self):
+        self.assertIsNone(
+            rule_link_text_mismatch(
+                [anchor("https://bank.invalid", "https://bank.invalid/login?x=1")]
+            )
+        )
+
+    def test_subdomain_is_not_reported(self):
+        self.assertIsNone(
+            rule_link_text_mismatch([anchor("bank.invalid", "https://www.bank.invalid")])
+        )
+
+    def test_plain_text_is_not_reported(self):
+        self.assertIsNone(
+            rule_link_text_mismatch([anchor("Click here", "https://evil.invalid")])
+        )
+
+    def test_no_links_is_not_reported(self):
+        self.assertIsNone(rule_link_text_mismatch([]))
 
 
 if __name__ == "__main__":

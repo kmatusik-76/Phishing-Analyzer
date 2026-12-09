@@ -5,6 +5,7 @@ A finding is a dict:
 "detail" a human-readable explanation of why it was reported.
 """
 import ipaddress
+import re
 
 from analyzer.links import get_link_host
 
@@ -26,6 +27,7 @@ URL_SHORTENERS = (
     "rebrand.ly",
     "shorturl.at",
 )
+DOMAIN_TEXT = re.compile(r"^(https?://)?[a-z0-9.-]+\.[a-z]{2,}(/\S*)?$", re.IGNORECASE)
 
 
 def _related_domains(a, b):
@@ -178,5 +180,46 @@ def rule_shortened_link(links):
     return {
         "rule": "shortened_link",
         "score": 15,
-        "detail": "Links hidden begind a URL shortener: " + ", ".join(short_links)
+        "detail": "Links hidden behind a URL shortener: " + ", ".join(short_links)
+    }
+
+def _host_from_text(text):
+    """Return the host shown in a link's visible text, or None.
+    
+    None means the text does not look like an address (e.g. "Click here").
+    """
+    if not DOMAIN_TEXT.match(text):
+        return None
+    if not text.lower().startswith(("http://", "https://")):
+        text = "http://"+text
+    return get_link_host(text)
+
+def rule_link_text_mismatch(html_links):
+    """Report links whose visible text shows a different domain than the real URL.
+
+     Example: <a href="https://evil.invalid">https://bank.invalid</a>
+    The user sees bank.invalid but is taken to evil.invalid.
+
+    Args:
+        html_links: list of {"text", "url"} dicts returned by get_html_links().
+
+    Returns:
+        dict: a finding if at least one link text points elsewhere than its URL.
+        None otherwise.
+    """
+    mismatches=[]
+    for link in html_links:
+        shown = _host_from_text(link['text'])
+        real = get_link_host(link["url"])
+        if shown is None or real is None:
+            continue
+        if not _related_domains(shown, real):
+            mismatches.append(f"{shown} -> {real}")
+    if not mismatches:
+        return None
+    return {
+        "rule": "link_text_mismatch",
+        "score": 30,
+        "detail": "Link text shows a different domain tha the real URL: "
+        + ", ".join(mismatches),
     }
