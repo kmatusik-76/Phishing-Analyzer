@@ -103,5 +103,5 @@ python -m unittest discover -s tests -t . -v
 - [x] Loading `.eml` files
 - [x] Stage 1: header analysis (From, Reply-To, Return-Path, SPF/DKIM/DMARC)
 - [x] Stage 2: link and attachment analysis
-- [ ] Stage 3: risk rules and scoring
+- [x] Stage 3: risk rules and scoring
 - [ ] Stage 4: JSON / Markdown report
