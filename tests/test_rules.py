@@ -1,9 +1,9 @@
 import unittest
 
 from analyzer.rules import rule_reply_to_mismatch
-from analyzer.rules import rule_reply_to_mismatch, rule_return_path_mismatch
 from analyzer.rules import (
     rule_auth_failed,
+    rule_ip_link,
     rule_reply_to_mismatch,
     rule_return_path_mismatch,
 )
@@ -95,6 +95,27 @@ class TestRuleAuthFailed(unittest.TestCase):
 
     def test_missing_results_are_not_reported(self):
         self.assertIsNone(rule_auth_failed({"spf": None, "dkim": None, "dmarc": None}))
+
+class TestRuleIpLink(unittest.TestCase):
+    def test_ip_link_is_reported(self):
+        finding = rule_ip_link(["http://192.168.4.20/login"])
+        self.assertEqual(finding["rule"], "ip_link")
+        self.assertEqual(finding["score"], 25)
+        self.assertIn("192.168.4.20", finding["detail"])
+
+    def test_domain_link_is_not_reported(self):
+        self.assertIsNone(rule_ip_link(["https://bank.invalid/login"]))
+
+    def test_no_links_is_not_reported(self):
+        self.assertIsNone(rule_ip_link([]))
+
+    def test_only_ip_links_are_listed(self):
+        finding = rule_ip_link([
+            "http://192.168.4.20/login",
+            "https://bank.invalid/help",
+        ])
+        self.assertIn("192.168.4.20", finding["detail"])
+        self.assertNotIn("bank.invalid", finding["detail"])
 
 
 if __name__ == "__main__":

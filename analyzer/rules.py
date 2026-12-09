@@ -4,6 +4,10 @@ A finding is a dict:
 "rule" is a short identifier, "score" the risk points it adds,
 "detail" a human-readable explanation of why it was reported.
 """
+import ipaddress
+
+from analyzer.links import get_link_host
+
 AUTH_SCORES = {
     "dmarc": {"fail": 30},
     "spf": {"fail": 15, 'softfail': 5},
@@ -101,4 +105,36 @@ def rule_auth_failed(auth):
         "rule": "auth_failed",
         "score": score,
         "detail": "Failed authentication cheks: " + ", ".join(failed),
+    }
+
+def _is_ip(host):
+    """True if host is an IP address (v4 or v6), not a domain name."""
+    try:
+        ipaddress.ip_address(host)
+        return True
+    except ValueError:
+        return False
+
+
+def rule_ip_link(links):
+    """Report links that point to a raw IP address instead of a domain.
+
+    Args:
+        links: list of URLs returned by get_links().
+
+    Returns:
+        dict: a finding if at least one link uses an IP address.
+        None otherwise.
+    """
+    ip_links = []
+    for url in links:
+        host = get_link_host(url)
+        if host and _is_ip(host):
+            ip_links.append(url)
+    if not ip_links:
+        return None
+    return {
+        "rule": "ip_link",
+        "score": 25,
+        "detail": "Links pointing to an IP address: " + ", ".join(ip_links),
     }
