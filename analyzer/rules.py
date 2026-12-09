@@ -6,6 +6,7 @@ A finding is a dict:
 """
 import ipaddress
 import re
+from pathlib import PurePath
 
 from analyzer.links import get_link_host
 
@@ -27,8 +28,26 @@ URL_SHORTENERS = (
     "rebrand.ly",
     "shorturl.at",
 )
+
 DOMAIN_TEXT = re.compile(r"^(https?://)?[a-z0-9.-]+\.[a-z]{2,}(/\S*)?$", re.IGNORECASE)
 
+EXECUTABLE_EXTENSIONS = (
+    ".exe", ".scr", ".bat", ".cmd", ".com", ".pif",
+    ".js", ".vbs", ".ps1", ".msi", ".jar", ".hta", ".lnk",
+)
+DECOY_EXTENSIONS = (
+    ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".txt", ".jpg", ".png", ".zip",
+)
+MACRO_EXTENSIONS = (
+    ".docm", ".dotm", ".xlsm", ".xltm", ".xlam", ".pptm", ".doc", ".xls", ".ppt",
+)
+
+def _extensions(filename):
+    """Lowercased extensions of a file name.
+
+    Example: "Invoice.PDF.exe" -> [".pdf", ".exe"]
+    """
+    return [s.lower() for s in PurePath(filename).suffixes]
 
 def _related_domains(a, b):
     """
@@ -222,4 +241,91 @@ def rule_link_text_mismatch(html_links):
         "score": 30,
         "detail": "Link text shows a different domain tha the real URL: "
         + ", ".join(mismatches),
+    }
+
+def rule_executable_attachment(attachments):
+    """Report attachments that can run code when opened (.exe, .js, ...).
+
+    Args:
+        attachments: list of dicts returned by get_attachments().
+
+    Returns:
+        dict: a finding if at least one attachment is executable.
+        None otherwise.
+    """
+    found = []
+    for att in attachments:
+        name = att.get("filename")
+        if not name:
+            continue
+        exts = _extensions(name)
+        if exts and exts[-1] in EXECUTABLE_EXTENSIONS:
+            found.append(name)
+    if not found:
+        return None
+    return {
+        "rule": "executable_attachment",
+        "score": 40,
+        "detail": "Executable attachments: " + ", ".join(found),
+    }
+
+
+def rule_double_extension(attachments):
+    """Report attachments that hide an executable behind a document extension.
+
+    Example: invoice.pdf.exe - Windows often hides ".exe",
+    so the user only sees "invoice.pdf".
+
+    Args:
+        attachments: list of dicts returned by get_attachments().
+
+    Returns:
+        dict: a finding if at least one attachment has a double extension.
+        None otherwise.
+    """
+    found = []
+    for att in attachments:
+        name = att.get("filename")
+        if not name:
+            continue
+        exts = _extensions(name)
+        if (
+            len(exts) >= 2
+            and exts[-1] in EXECUTABLE_EXTENSIONS
+            and exts[-2] in DECOY_EXTENSIONS
+        ):
+            found.append(name)
+    if not found:
+        return None
+    return {
+        "rule": "double_extension",
+        "score": 30,
+        "detail": "Attachments with a double extension: " + ", ".join(found),
+    }
+
+
+def rule_macro_attachment(attachments):
+    """Report Office documents that may contain macros (.docm, .xls, ...).
+
+    Args:
+        attachments: list of dicts returned by get_attachments().
+
+    Returns:
+        dict: a finding if at least one attachment may contain macros.
+        None otherwise.
+    """
+    found = []
+    for att in attachments:
+        name = att.get("filename")
+        if not name:
+            continue
+        exts = _extensions(name)
+        if exts and exts[-1] in MACRO_EXTENSIONS:
+            found.append(name)
+    if not found:
+        return None
+    return {
+        "rule": "macro_attachment",
+        "score": 20,
+        "detail": "Attachments that may contain macros: " + ", ".join(found),
     }

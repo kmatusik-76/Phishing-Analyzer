@@ -3,12 +3,18 @@ import unittest
 from analyzer.rules import rule_reply_to_mismatch
 from analyzer.rules import (
     rule_auth_failed,
+    rule_double_extension,
+    rule_executable_attachment,
     rule_ip_link,
+    rule_link_text_mismatch,
+    rule_macro_attachment,
     rule_reply_to_mismatch,
     rule_return_path_mismatch,
     rule_shortened_link,
-    rule_link_text_mismatch
 )
+
+def att(filename):
+    return {"filename": filename, "content_type": "application/octet-stream", "size": 100}
 
 
 def addr(address):
@@ -174,6 +180,56 @@ class TestRuleLinkTextMismatch(unittest.TestCase):
 
     def test_no_links_is_not_reported(self):
         self.assertIsNone(rule_link_text_mismatch([]))
+
+class TestRuleExecutableAttachment(unittest.TestCase):
+    def test_exe_is_reported(self):
+        finding = rule_executable_attachment([att("update.exe")])
+        self.assertEqual(finding["rule"], "executable_attachment")
+        self.assertEqual(finding["score"], 40)
+        self.assertIn("update.exe", finding["detail"])
+
+    def test_uppercase_extension_is_reported(self):
+        self.assertIsNotNone(rule_executable_attachment([att("UPDATE.EXE")]))
+
+    def test_pdf_is_not_reported(self):
+        self.assertIsNone(rule_executable_attachment([att("invoice.pdf")]))
+
+    def test_missing_filename_is_not_reported(self):
+        self.assertIsNone(rule_executable_attachment([att(None)]))
+
+
+class TestRuleDoubleExtension(unittest.TestCase):
+    def test_pdf_exe_is_reported(self):
+        finding = rule_double_extension([att("invoice.pdf.exe")])
+        self.assertEqual(finding["rule"], "double_extension")
+        self.assertEqual(finding["score"], 30)
+        self.assertIn("invoice.pdf.exe", finding["detail"])
+
+    def test_single_extension_is_not_reported(self):
+        self.assertIsNone(rule_double_extension([att("update.exe")]))
+
+    def test_dotted_name_is_not_reported(self):
+        self.assertIsNone(rule_double_extension([att("Jan.Kowalski.exe")]))
+
+    def test_double_document_extension_is_not_reported(self):
+        self.assertIsNone(rule_double_extension([att("backup.pdf.zip")]))
+
+
+class TestRuleMacroAttachment(unittest.TestCase):
+    def test_docm_is_reported(self):
+        finding = rule_macro_attachment([att("order.docm")])
+        self.assertEqual(finding["rule"], "macro_attachment")
+        self.assertEqual(finding["score"], 20)
+        self.assertIn("order.docm", finding["detail"])
+
+    def test_old_excel_is_reported(self):
+        self.assertIsNotNone(rule_macro_attachment([att("report.xls")]))
+
+    def test_docx_is_not_reported(self):
+        self.assertIsNone(rule_macro_attachment([att("report.docx")]))
+
+    def test_no_attachments_is_not_reported(self):
+        self.assertIsNone(rule_macro_attachment([]))
 
 
 if __name__ == "__main__":
